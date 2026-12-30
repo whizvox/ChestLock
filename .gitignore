@@ -1,0 +1,9 @@
+# Gradle
+/.gradle
+
+# IntelliJ IDEA
+/.idea
+/build
+
+# Run directory via the `runServer` task
+/run

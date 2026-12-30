@@ -1,0 +1,9 @@
+name: ChestLock
+prefix: ChestLock
+version: '${version}'
+
+main: me.whizvox.chestlock.ChestLock
+api-version: '26.4.1'
+load: POSTWORLD
+
+authors: [ whizvox ]

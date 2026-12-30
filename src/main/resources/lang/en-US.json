@@ -1,0 +1,5 @@
+{
+  "chestlock.pluginPrefix": "[<gold>ChestLock</gold>]",
+  "chestlock.command.reload":  "<plugin_prefix> Plugin successfully reloaded",
+  "chestlock.command.version": "<plugin_prefix> Running version <aqua><version></aqua>, released <aqua><version_release_datetime></aqua>"
+}
