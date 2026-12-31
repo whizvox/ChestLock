@@ -160,6 +160,7 @@ public final class ChestLock extends JavaPlugin {
       ChestLockCommand.register(commands);
       LockCommand.register(commands);
     });
+    getServer().getPluginManager().registerEvents(new ChestLockEventListeners(), this);
   }
 
   @Override

@@ -25,6 +25,7 @@ Requires a permissions manager plugin such as LuckPerms or GroupManager.
 |`/lock unfriend <player> <target>`|Removes a player (`player`) from another player's (`target`) friend list.|`chestlock.friend.others`|
 |`/chestlock reload`|Reloads all translation files in `plugins/ChestLock/lang`.|`chestlock.command.reload`|
 |`/chestlock version`|Returns version information about the plugin.|`chestlock.command.version`|
+|-|Allows a player to bypass any container lock restrictions.|`chestlock.bypass`|
 
 ## License
 

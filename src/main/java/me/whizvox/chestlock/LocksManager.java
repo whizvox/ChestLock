@@ -110,6 +110,17 @@ public class LocksManager {
     );
   }
 
+  public AccessResult canAccess(Player player, BlockLocation loc) {
+    UUID playerId = player.getUniqueId();
+    return get(loc)
+        .map(entry -> {
+          boolean allow = entry.owner.equals(playerId) || entry.whitelist.contains(playerId) ||
+              isFriend(entry.owner, playerId);
+          return new AccessResult(allow, Optional.of(entry));
+        })
+        .orElse(new AccessResult(true, Optional.empty()));
+  }
+
   public void markNotModified() {
     modified = false;
   }
@@ -206,6 +217,10 @@ public class LocksManager {
 
   public record LockResult(boolean success,
                            LockedContainerEntry entry) {
+  }
+
+  public record AccessResult(boolean access,
+                             Optional<LockedContainerEntry> entry) {
   }
 
   public record Data(Map<BlockLocation, LockedContainerEntry> lockedContainers,
