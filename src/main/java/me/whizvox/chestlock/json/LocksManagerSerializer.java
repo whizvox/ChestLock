@@ -66,6 +66,7 @@ public class LocksManagerSerializer implements JsonSerializer<LocksManager.Data>
       JsonObject linkObj = new JsonObject();
       linkObj.add("location", context.serialize(loc));
       linkObj.add("link", context.serialize(linkedLoc));
+      linkedContainersArr.add(linkObj);
     });
     root.add("linkedContainers", linkedContainersArr);
     JsonArray friendsArr = new JsonArray();
@@ -75,6 +76,7 @@ public class LocksManagerSerializer implements JsonSerializer<LocksManager.Data>
       JsonArray playerFriendsArr = new JsonArray();
       friendIds.forEach(friendId -> playerFriendsArr.add(friendId.toString()));
       friendObj.add("friends", playerFriendsArr);
+      friendsArr.add(friendObj);
     });
     root.add("friends", friendsArr);
     return root;

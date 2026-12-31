@@ -76,7 +76,7 @@ public class LocksManager {
 
   private boolean actuallyLock(Player player, Container container, @Nullable BlockLocation linkedLocation) {
     var loc = BlockLocation.of(container.getLocation());
-    if (!lockedContainers.containsKey(loc)) {
+    if (!lockedContainers.containsKey(loc) && !linkedContainers.containsKey(loc)) {
       var entry = new LockedContainerEntry(player.getUniqueId(), new ArrayList<>(), LocalDateTime.now(ZoneOffset.UTC));
       doConcurrently(() -> {
         lockedContainers.put(loc, entry);
@@ -94,7 +94,7 @@ public class LocksManager {
   }
 
   public boolean lock(Player player, Container container) {
-    if (!(container instanceof Chest chest) || !(chest.getBlockInventory() instanceof DoubleChestInventory inv)) {
+    if (!(container instanceof Chest chest) || !(chest.getInventory() instanceof DoubleChestInventory inv)) {
       return actuallyLock(player, container, null);
     }
     Container con1 = Objects.requireNonNull((Container) inv.getLeftSide().getHolder());
