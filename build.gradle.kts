@@ -26,10 +26,9 @@ java {
 tasks.register("updateVersionRelease") {
   description = "Update the version release string to right now"
   doFirst {
+    val timestamp = LocalDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss"))
     val vrFile = file("${layout.projectDirectory}/src/main/resources/version_release.txt")
-    vrFile.bufferedWriter().use { writer ->
-      writer.write(LocalDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss")))
-    }
+    vrFile.bufferedWriter().use { writer -> writer.write(timestamp) }
   }
 }
 
@@ -44,7 +43,8 @@ tasks {
 
   processResources {
     filesMatching("plugin.yml") {
-      expand(mapOf("version" to version))
+      val props = mapOf("version" to version)
+      expand(props)
     }
   }
 }

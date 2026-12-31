@@ -1,28 +1,42 @@
 package me.whizvox.chestlock;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
+import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap;
 import me.whizvox.chestlock.command.ChestLockCommand;
-import me.whizvox.chestlock.util.ReloadableMiniMessageTranslator;
+import me.whizvox.chestlock.command.LockCommand;
+import me.whizvox.chestlock.json.BlockLocationSerializer;
+import me.whizvox.chestlock.json.LocalDateTimeSerializer;
+import me.whizvox.chestlock.json.LocationSerializer;
+import me.whizvox.chestlock.json.LocksManagerSerializer;
+import me.whizvox.chestlock.util.BlockLocation;
 import me.whizvox.chestlock.util.LogUtil;
+import me.whizvox.chestlock.util.ReloadableMiniMessageTranslator;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.key.KeyPattern;
 import net.kyori.adventure.translation.GlobalTranslator;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.IllformedLocaleException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @NotNullByDefault
@@ -30,12 +44,22 @@ public final class ChestLock extends JavaPlugin {
 
   private static final Locale DEFAULT_LOCALE = Locale.forLanguageTag("en-US");
 
-  private final Gson gson = new Gson();
+  private final Gson gson = new GsonBuilder()
+      .registerTypeAdapter(BlockLocation.class, new BlockLocationSerializer())
+      .registerTypeAdapter(LocalDateTime.class, new LocalDateTimeSerializer())
+      .registerTypeAdapter(Location.class, new LocationSerializer())
+      .registerTypeAdapter(LocksManager.Data.class, new LocksManagerSerializer())
+      .setPrettyPrinting()
+      .create();
   private final ReloadableMiniMessageTranslator translator = new ReloadableMiniMessageTranslator(
       key("main"),
       DEFAULT_LOCALE
   );
+  private final LocksManager locksManager = new LocksManager();
   private String versionReleaseDateTime = "(unknown)";
+
+  private @Nullable ScheduledTask saveLocksTask = null;
+  private boolean isSaving = false;
 
   private void reloadLanguageFiles() {
     getLogger().info("Reloading language files");
@@ -74,8 +98,41 @@ public final class ChestLock extends JavaPlugin {
     getLogger().log(LogUtil.info("Finished registering translations for {0} language(s)", langFilesCount));
   }
 
+  private void saveLocks(boolean exceptionIfSaving) {
+    if (exceptionIfSaving && isSaving) {
+      throw new IllegalStateException("Could not save locks, as they're somehow still saving");
+    }
+    locksManager.doConcurrently(() -> {
+      isSaving = true;
+      Path locksFile = getDataPath().resolve("locks.json");
+      try (var writer = new OutputStreamWriter(Files.newOutputStream(locksFile))) {
+        gson.toJson(locksManager.serialize(), writer);
+      } catch (IOException e) {
+        getLogger().log(LogUtil.warning(e, "Could not save locks file at {0}", locksFile));
+      }
+      isSaving = false;
+    });
+  }
+
+  private void loadLocks() {
+    Path locksFile = getDataPath().resolve("locks.json");
+    if (Files.exists(locksFile)) {
+      try (var reader = new InputStreamReader(Files.newInputStream(locksFile))) {
+        var data = gson.fromJson(reader, LocksManager.Data.class);
+        locksManager.deserialize(data);
+        getLogger().log(LogUtil.info("Loaded {0} locks", locksManager.getLockCount()));
+      } catch (IOException e) {
+        getLogger().log(LogUtil.severe(e, "Could not load locks file at {0}", locksFile));
+      }
+    }
+    saveLocksTask = Bukkit.getAsyncScheduler().runAtFixedRate(this, _ -> saveLocks(true), 5, 5, TimeUnit.MINUTES);
+  }
+
+  public LocksManager getLocksManager() {
+    return locksManager;
+  }
+
   public void reload() {
-    getLogger().info("Reloading plugin");
     reloadLanguageFiles();
     getLogger().info("Reload complete");
   }
@@ -93,14 +150,21 @@ public final class ChestLock extends JavaPlugin {
     }
     reload();
     GlobalTranslator.translator().addSource(translator);
-    getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
-        ChestLockCommand.register(event.registrar())
-    );
+    loadLocks();
+    getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
+      Commands commands = event.registrar();
+      ChestLockCommand.register(commands);
+      LockCommand.register(commands);
+    });
   }
 
   @Override
   public void onDisable() {
-    // Plugin shutdown logic
+    saveLocks(false);
+    if (saveLocksTask != null) {
+      saveLocksTask.cancel();
+      saveLocksTask = null;
+    }
   }
 
   private @Nullable static ChestLock instance = null;
