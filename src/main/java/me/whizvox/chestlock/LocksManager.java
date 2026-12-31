@@ -36,9 +36,18 @@ public class LocksManager {
     modified = true;
   }
 
-  private boolean actuallyLock(Player player, Container container, @Nullable BlockLocation linkedLocation) {
+  private LockResult actuallyLock(Player player, Container container, @Nullable BlockLocation linkedLocation) {
     var loc = BlockLocation.of(container.getLocation());
-    if (!lockedContainers.containsKey(loc) && !linkedContainers.containsKey(loc)) {
+    LockedContainerEntry otherEntry = lockedContainers.get(loc);
+    BlockLocation link = linkedContainers.get(loc);
+    if (otherEntry == null && link != null) {
+      otherEntry = lockedContainers.get(link);
+      if (otherEntry == null) {
+        ChestLock.getInstance().getLogger().log(LogUtil.warning(null, "Found a missing link at {0} to {1}. Will delete now.", loc, link));
+        linkedContainers.remove(loc);
+      }
+    }
+    if (otherEntry == null) {
       var entry = new LockedContainerEntry(player.getUniqueId(), new ArrayList<>(), LocalDateTime.now(ZoneOffset.UTC));
       doConcurrently(() -> {
         lockedContainers.put(loc, entry);
@@ -50,9 +59,9 @@ public class LocksManager {
         }
         markModified();
       });
-      return true;
+      return new LockResult(true, entry);
     }
-    return false;
+    return new LockResult(false, otherEntry);
   }
 
   public int getLockCount() {
@@ -97,7 +106,7 @@ public class LocksManager {
     markModified();
   }
 
-  public boolean lock(Player player, Container container) {
+  public LockResult lock(Player player, Container container) {
     if (!(container instanceof Chest chest) || !(chest.getInventory() instanceof DoubleChestInventory inv)) {
       return actuallyLock(player, container, null);
     }
@@ -109,6 +118,10 @@ public class LocksManager {
   public record LockedContainerEntry(UUID owner,
                                      List<UUID> whitelist,
                                      LocalDateTime when) {
+  }
+
+  public record LockResult(boolean success,
+                           LockedContainerEntry entry) {
   }
 
   public record Data(Map<BlockLocation, LockedContainerEntry> lockedContainers,

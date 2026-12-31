@@ -63,6 +63,7 @@ public final class ChestLock extends JavaPlugin {
   private void reloadLanguageFiles() {
     getLogger().info("Reloading language files");
     translator.clear();
+    // TODO fix issue where updating plugin with new translations will not update the pre-existing ones
     saveResource("lang/en-US.json", false);
     Path langDir = getDataPath().resolve("lang");
     AtomicInteger langFilesCount = new AtomicInteger();

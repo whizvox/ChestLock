@@ -3,6 +3,7 @@
   "chestlock.command.reload":  "<plugin_prefix> Plugin successfully reloaded",
   "chestlock.command.version": "<plugin_prefix> Running version <aqua><version></aqua>, released <aqua><version_release_datetime></aqua>",
   "chestlock.lock.success": "<green>Container locked!</green>",
-  "chestlock.lock.fail": "<red>Could not lock container! Is this someone else's?</red>",
+  "chestlock.lock.fail.self": "<gold>That container is already locked by you.</gold>",
+  "chestlock.lock.fail.other": "<red>Could not lock container, that belongs to <player>!</red>",
   "chestlock.lock.notLooking": "<gold>You must be looking at a container to lock it.</gold>"
 }
