@@ -26,7 +26,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.file.Files;
@@ -102,16 +101,20 @@ public final class ChestLock extends JavaPlugin {
     if (exceptionIfSaving && isSaving) {
       throw new IllegalStateException("Could not save locks, as they're somehow still saving");
     }
-    locksManager.doConcurrently(() -> {
-      isSaving = true;
-      Path locksFile = getDataPath().resolve("locks.json");
-      try (var writer = new OutputStreamWriter(Files.newOutputStream(locksFile))) {
-        gson.toJson(locksManager.serialize(), writer);
-      } catch (IOException e) {
-        getLogger().log(LogUtil.warning(e, "Could not save locks file at {0}", locksFile));
-      }
-      isSaving = false;
-    });
+    if (locksManager.isModified()) {
+      locksManager.doConcurrently(() -> {
+        isSaving = true;
+        Path locksFile = getDataPath().resolve("locks.json");
+        try (var writer = new OutputStreamWriter(Files.newOutputStream(locksFile))) {
+          gson.toJson(locksManager.serialize(), writer);
+          locksManager.markNotModified();
+          getLogger().log(LogUtil.info("Locks file saved"));
+        } catch (IOException e) {
+          getLogger().log(LogUtil.warning(e, "Could not save locks file at {0}", locksFile));
+        }
+        isSaving = false;
+      });
+    }
   }
 
   private void loadLocks() {

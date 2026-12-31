@@ -36,44 +36,6 @@ public class LocksManager {
     modified = true;
   }
 
-  public int getLockCount() {
-    return lockedContainers.size();
-  }
-
-  public boolean isModified() {
-    return modified;
-  }
-
-  public Data serialize() {
-    return new Data(
-        Collections.unmodifiableMap(lockedContainers),
-        Collections.unmodifiableMap(linkedContainers),
-        Collections.unmodifiableMap(friends)
-    );
-  }
-
-  public void deserialize(Data data) {
-    lockedContainers.clear();
-    linkedContainers.clear();
-    friends.clear();
-    playerLookupMap.clear();
-    data.lockedContainers.forEach((loc, entry) ->
-        lockedContainers.put(loc, new LockedContainerEntry(entry.owner, new ArrayList<>(entry.whitelist), entry.when))
-    );
-    linkedContainers.putAll(data.linkedContainers);
-    data.friends.forEach((playerId, friendIds) -> friends.put(playerId, new ArrayList<>(friendIds)));
-    lockedContainers.forEach((loc, entry) ->
-        playerLookupMap.computeIfAbsent(entry.owner, _ -> new Object2ObjectOpenHashMap<>()).put(loc, entry)
-    );
-    markModified();
-  }
-
-  public void doConcurrently(Runnable runnable) {
-    synchronized (this) {
-      runnable.run();
-    }
-  }
-
   private boolean actuallyLock(Player player, Container container, @Nullable BlockLocation linkedLocation) {
     var loc = BlockLocation.of(container.getLocation());
     if (!lockedContainers.containsKey(loc) && !linkedContainers.containsKey(loc)) {
@@ -91,6 +53,48 @@ public class LocksManager {
       return true;
     }
     return false;
+  }
+
+  public int getLockCount() {
+    return lockedContainers.size();
+  }
+
+  public boolean isModified() {
+    return modified;
+  }
+
+  public Data serialize() {
+    return new Data(
+        Collections.unmodifiableMap(lockedContainers),
+        Collections.unmodifiableMap(linkedContainers),
+        Collections.unmodifiableMap(friends)
+    );
+  }
+
+  public void markNotModified() {
+    modified = false;
+  }
+
+  public void doConcurrently(Runnable runnable) {
+    synchronized (this) {
+      runnable.run();
+    }
+  }
+
+  public void deserialize(Data data) {
+    lockedContainers.clear();
+    linkedContainers.clear();
+    friends.clear();
+    playerLookupMap.clear();
+    data.lockedContainers.forEach((loc, entry) ->
+        lockedContainers.put(loc, new LockedContainerEntry(entry.owner, new ArrayList<>(entry.whitelist), entry.when))
+    );
+    linkedContainers.putAll(data.linkedContainers);
+    data.friends.forEach((playerId, friendIds) -> friends.put(playerId, new ArrayList<>(friendIds)));
+    lockedContainers.forEach((loc, entry) ->
+        playerLookupMap.computeIfAbsent(entry.owner, _ -> new Object2ObjectOpenHashMap<>()).put(loc, entry)
+    );
+    markModified();
   }
 
   public boolean lock(Player player, Container container) {
