@@ -180,6 +180,13 @@ public class LockCommand {
     return SINGLE_SUCCESS;
   }
 
+  public static int toggleAuto(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    Player player = context.getSource().getPlayerOrThrow();
+    boolean on = ChestLock.getInstance().toggleAutoMode(player);
+    player.sendMessage(Component.translatable("chestlock.autoLock." + (on ? "on" : "off")));
+    return SINGLE_SUCCESS;
+  }
+
   public static void register(Commands commands) {
     commands.register(Commands.literal("lock")
         .requires(source -> source.getSender().hasPermission("chestlock.lock"))
@@ -221,6 +228,10 @@ public class LockCommand {
                     null
                 ))
             )
+        )
+        .then(Commands.literal("auto")
+            .requires(source -> source.getSender().hasPermission("chestlock.lock.auto"))
+            .executes(LockCommand::toggleAuto)
         )
         .executes(LockCommand::lockContainer)
         .build()

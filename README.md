@@ -14,10 +14,11 @@ Requires a permissions manager plugin such as LuckPerms or GroupManager.
 |-|-|-|
 |`/lock`|Puts a lock on the container the player is looking at. Also works on double chests. |`chestlock.lock`|
 |`/lock remove`|Removes a lock on the container the player is looking at. Must be the owner,<br/>whitelisted, a friend of the owner, or have a special permission:<br/>`chestlock.lock.remove.others`|`chestlock.lock`|
+|`/lock auto`|Toggle auto-lock mode, which will automatically apply locks to any placed<br/>containers.|`chestlock.lock.auto`|
 |`/lock friend <player>`|Adds to the player's friend list. A player's friends can automatically access<br/>any of their containers.|`chestlock.friend`|
 |`/lock unfriend <player>`|Removes from the player's friend list.|`chestlock.friend`|
 
-### Commands For Admins
+### Commands and Permissions For Admins
 
 |Command|Description|Permission|
 |-|-|-|

@@ -7,6 +7,7 @@ import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap;
+import it.unimi.dsi.fastutil.objects.ObjectArraySet;
 import me.whizvox.chestlock.command.ChestLockCommand;
 import me.whizvox.chestlock.command.LockCommand;
 import me.whizvox.chestlock.json.BlockLocationSerializer;
@@ -21,6 +22,7 @@ import net.kyori.adventure.key.KeyPattern;
 import net.kyori.adventure.translation.GlobalTranslator;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -31,10 +33,7 @@ import java.io.OutputStreamWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
-import java.util.IllformedLocaleException;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -59,6 +58,8 @@ public final class ChestLock extends JavaPlugin {
 
   private @Nullable ScheduledTask saveLocksTask = null;
   private boolean isSaving = false;
+
+  private Set<UUID> autoModeEnabled = new ObjectArraySet<>();
 
   private void reloadLanguageFiles() {
     getLogger().info("Reloading language files");
@@ -136,13 +137,25 @@ public final class ChestLock extends JavaPlugin {
     return locksManager;
   }
 
+  public String getVersionReleaseDateTime() {
+    return versionReleaseDateTime;
+  }
+
+  public boolean hasAutoModeEnabled(Player player) {
+    return autoModeEnabled.contains(player.getUniqueId());
+  }
+
   public void reload() {
     reloadLanguageFiles();
     getLogger().info("Reload complete");
   }
 
-  public String getVersionReleaseDateTime() {
-    return versionReleaseDateTime;
+  public boolean toggleAutoMode(Player player) {
+    if (!autoModeEnabled.remove(player.getUniqueId())) {
+      autoModeEnabled.add(player.getUniqueId());
+      return true;
+    }
+    return false;
   }
 
   @Override
