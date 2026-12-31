@@ -2,8 +2,13 @@
   "chestlock.pluginPrefix": "[<gold>ChestLock</gold>]",
   "chestlock.command.reload":  "<plugin_prefix> Plugin successfully reloaded",
   "chestlock.command.version": "<plugin_prefix> Running version <aqua><version></aqua>, released <aqua><version_release_datetime></aqua>",
-  "chestlock.lock.success": "<green>Container locked!</green>",
-  "chestlock.lock.fail.self": "<gold>That container is already locked by you.</gold>",
-  "chestlock.lock.fail.other": "<red>Could not lock container, that belongs to <player>!</red>",
-  "chestlock.lock.notLooking": "<gold>You must be looking at a container to lock it.</gold>"
+  "chestlock.container.lock.success": "<green>Container locked!</green>",
+  "chestlock.container.lock.fail.self": "<yellow>That container is already locked by you.</yellow>",
+  "chestlock.container.lock.fail.other": "<yellow>Could not lock container, that belongs to <player>!</yellow>",
+  "chestlock.container.unlock.success.self": "<green>Container has been unlocked.</green>",
+  "chestlock.container.unlock.success.other": "<green><player>'s container has been unlocked.</green>",
+  "chestlock.container.unlock.fail.notLocked": "<yellow>That container is not locked.</yellow>",
+  "chestlock.container.unlock.fail.noPermission": "<yellow>You don't have permission to unlock this container!</yellow>",
+  "chestlock.container.unlock.fail.unknown": "<red>Could not unlock container for unknown reason.</red>",
+  "chestlock.container.notFound": "<yellow>No container found.</yellow>"
 }
