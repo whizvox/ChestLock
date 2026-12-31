@@ -2,12 +2,13 @@ package me.whizvox.chestlock;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonObject;
+import com.google.gson.reflect.TypeToken;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap;
 import it.unimi.dsi.fastutil.objects.ObjectArraySet;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import me.whizvox.chestlock.command.ChestLockCommand;
 import me.whizvox.chestlock.command.LockCommand;
 import me.whizvox.chestlock.json.BlockLocationSerializer;
@@ -27,9 +28,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
+import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -40,7 +39,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @NotNullByDefault
 public final class ChestLock extends JavaPlugin {
 
-  private static final Locale DEFAULT_LOCALE = Locale.forLanguageTag("en-US");
+  private static final Locale DEFAULT_LOCALE = Locale.ENGLISH;
 
   private final Gson gson = new GsonBuilder()
       .registerTypeAdapter(BlockLocation.class, new BlockLocationSerializer())
@@ -48,6 +47,7 @@ public final class ChestLock extends JavaPlugin {
       .registerTypeAdapter(Location.class, new LocationSerializer())
       .registerTypeAdapter(LocksManager.Data.class, new LocksManagerSerializer())
       .setPrettyPrinting()
+      .disableHtmlEscaping()
       .create();
   private final ReloadableMiniMessageTranslator translator = new ReloadableMiniMessageTranslator(
       key("main"),
@@ -59,13 +59,25 @@ public final class ChestLock extends JavaPlugin {
   private @Nullable ScheduledTask saveLocksTask = null;
   private boolean isSaving = false;
 
-  private Set<UUID> autoModeEnabled = new ObjectArraySet<>();
+  private final Set<UUID> autoModeEnabled = new ObjectArraySet<>();
 
   private void reloadLanguageFiles() {
-    getLogger().info("Reloading language files");
     translator.clear();
-    // TODO fix issue where updating plugin with new translations will not update the pre-existing ones
-    saveResource("lang/en-US.json", false);
+    Path enLangPath = getDataPath().resolve("lang/en.json");
+    boolean enFileExists = Files.exists(enLangPath);
+    if (!enFileExists) {
+      saveResource("lang/en.json", false);
+      getLogger().log(LogUtil.info("Copied internal language file to {0}", enLangPath));
+    }
+    Map<String, String> enTranslations;
+    try (Reader reader = getTextResource("lang/en.json")) {
+      if (reader == null) {
+        throw new IllegalStateException("Could not find `lang/en.json` resource!");
+      }
+      enTranslations = gson.fromJson(reader, new TypeToken<>() {});
+    } catch (IOException e) {
+      throw new IllegalStateException("Could not read from `lang/en.json` resource!", e);
+    }
     Path langDir = getDataPath().resolve("lang");
     AtomicInteger langFilesCount = new AtomicInteger();
     try (var walk = Files.walk(langDir, 1)) {
@@ -79,24 +91,74 @@ public final class ChestLock extends JavaPlugin {
                   .setLanguageTag(fileName.substring(0, fileName.length() - 5))
                   .build();
             } catch (IllformedLocaleException e) {
+              // TODO Display this warning to any players who have access to the reload command
               getLogger().log(LogUtil.warning(e, "Language file with invalid locale filename found at {0}", path));
               return;
             }
-            try (var reader = new InputStreamReader(Files.newInputStream(path))) {
-              JsonObject obj = gson.fromJson(reader, JsonObject.class);
-              Map<String, String> translations = new Object2ObjectArrayMap<>();
-              obj.entrySet().forEach(entry -> translations.put(entry.getKey(), entry.getValue().getAsString()));
-              translator.registerAll(locale, translations);
-              getLogger().log(LogUtil.info("Finished registering translations for {0}", locale));
-              langFilesCount.getAndIncrement();
-            } catch (IOException e) {
-              getLogger().log(LogUtil.warning(e, "Could not read language file at {0}", path));
+            if (locale == DEFAULT_LOCALE) {
+              // merge the internal language file with the external one if there are any discrepancies
+              if (enFileExists) {
+                Map<String, String> mergedTranslations = new Object2ObjectArrayMap<>();
+                boolean[] shouldOverwrite = new boolean[] { false }; // this is a boolean array because lambdas
+                try (var reader = new InputStreamReader(Files.newInputStream(path))) {
+                  Map<String, String> translations = gson.fromJson(reader, new TypeToken<>() {});
+                  Set<String> seenKeys = new ObjectOpenHashSet<>();
+                  // preserve order of English translations
+                  enTranslations.forEach((key, defaultValue) -> {
+                    String value = translations.get(key);
+                    // keep the translation if it already exists
+                    if (value != null) {
+                      mergedTranslations.put(key, value);
+                      // otherwise, set it to the default translation
+                    } else {
+                      mergedTranslations.put(key, defaultValue);
+                      shouldOverwrite[0] = true;
+                    }
+                    seenKeys.add(key);
+                  });
+                  // if, for whatever reason, there are leftover translations, add those at the end
+                  translations.forEach((key, value) -> {
+                    if (!seenKeys.contains(key)) {
+                      mergedTranslations.put(key, value);
+                      shouldOverwrite[0] = true;
+                    }
+                  });
+                  translator.registerAll(locale, mergedTranslations);
+                  langFilesCount.getAndIncrement();
+                } catch (IOException e) {
+                  getLogger().log(LogUtil.warning(e, "Could not read language file at {0}", path));
+                }
+                // overwrite the language file if any discrepancies (missing or unused translations) were found
+                if (shouldOverwrite[0]) {
+                  try (Writer writer = new OutputStreamWriter(Files.newOutputStream(path))) {
+                    gson.toJson(mergedTranslations, writer);
+                    getLogger().log(LogUtil.info("Finished registering and merging translations for {0}", locale));
+                  } catch (IOException e) {
+                    getLogger().log(LogUtil.warning(e, "Could not write merged translation file to {0}", path));
+                  }
+                } else {
+                  getLogger().log(LogUtil.info("Finished registering translations for {0}", locale));
+                }
+              // if the default language file did not previously exist on disk, just copy the translations
+              } else {
+                translator.registerAll(DEFAULT_LOCALE, enTranslations);
+                getLogger().log(LogUtil.info("Finished registering translations for {0}", DEFAULT_LOCALE));
+              }
+            // if this is not the default locale, just read from the file and register the translations normally
+            } else {
+              try (var reader = new InputStreamReader(Files.newInputStream(path))) {
+                Map<String, String> translations = gson.fromJson(reader, new TypeToken<>() {});
+                translator.registerAll(locale, translations);
+                getLogger().log(LogUtil.info("Finished registering translations for {0}", locale));
+                langFilesCount.getAndIncrement();
+              } catch (IOException e) {
+                getLogger().log(LogUtil.warning(e, "Could not read language file at {0}", path));
+              }
             }
           });
     } catch (IOException e) {
       getLogger().log(LogUtil.severe(e, "Could not walk through lang directory at {0}", langDir));
     }
-    getLogger().log(LogUtil.info("Finished registering translations for {0} language(s)", langFilesCount));
   }
 
   private void saveLocks(boolean exceptionIfSaving) {
