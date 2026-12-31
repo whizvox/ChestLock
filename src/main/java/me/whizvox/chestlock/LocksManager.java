@@ -1,6 +1,7 @@
 package me.whizvox.chestlock;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import me.whizvox.chestlock.util.BlockLocation;
 import me.whizvox.chestlock.util.LogUtil;
 import org.bukkit.block.Chest;
@@ -13,13 +14,14 @@ import org.jetbrains.annotations.Nullable;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
+import java.util.function.Supplier;
 
 @NotNullByDefault
 public class LocksManager {
 
   private final Map<BlockLocation, LockedContainerEntry> lockedContainers;
   private final Map<BlockLocation, BlockLocation> linkedContainers;
-  private final Map<UUID, List<UUID>> friends;
+  private final Map<UUID, Set<UUID>> friends;
   private final Map<UUID, Map<BlockLocation, LockedContainerEntry>> playerLookupMap;
   private final Map<BlockLocation, BlockLocation> reverseLinkedContainers;
 
@@ -51,7 +53,7 @@ public class LocksManager {
       }
     }
     if (otherEntry == null) {
-      var entry = new LockedContainerEntry(player.getUniqueId(), new ArrayList<>(), LocalDateTime.now(ZoneOffset.UTC));
+      var entry = new LockedContainerEntry(player.getUniqueId(), new ObjectOpenHashSet<>(), LocalDateTime.now(ZoneOffset.UTC));
       doConcurrently(() -> {
         lockedContainers.put(loc, entry);
         if (linkedLocation == null) {
@@ -97,7 +99,7 @@ public class LocksManager {
   }
 
   public boolean isFriend(UUID owner, UUID player) {
-    return friends.getOrDefault(owner, List.of()).contains(player);
+    return friends.getOrDefault(owner, Set.of()).contains(player);
   }
 
   public Data serialize() {
@@ -112,27 +114,36 @@ public class LocksManager {
     modified = false;
   }
 
-  public void doConcurrently(Runnable runnable) {
+  public <T> T computeConcurrently(Supplier<T> supplier) {
     synchronized (this) {
-      runnable.run();
+      return supplier.get();
     }
   }
 
+  public void doConcurrently(Runnable runnable) {
+    computeConcurrently(() -> {
+      runnable.run();
+      return 0;
+    });
+  }
+
   public void deserialize(Data data) {
-    lockedContainers.clear();
-    linkedContainers.clear();
-    friends.clear();
-    playerLookupMap.clear();
-    data.lockedContainers.forEach((loc, entry) ->
-        lockedContainers.put(loc, new LockedContainerEntry(entry.owner, new ArrayList<>(entry.whitelist), entry.when))
-    );
-    linkedContainers.putAll(data.linkedContainers);
-    linkedContainers.forEach((loc, link) -> reverseLinkedContainers.put(link, loc));
-    data.friends.forEach((playerId, friendIds) -> friends.put(playerId, new ArrayList<>(friendIds)));
-    lockedContainers.forEach((loc, entry) ->
-        playerLookupMap.computeIfAbsent(entry.owner, _ -> new Object2ObjectOpenHashMap<>()).put(loc, entry)
-    );
-    markModified();
+    doConcurrently(() -> {
+      lockedContainers.clear();
+      linkedContainers.clear();
+      friends.clear();
+      playerLookupMap.clear();
+      data.lockedContainers.forEach((loc, entry) ->
+          lockedContainers.put(loc, new LockedContainerEntry(entry.owner, new ObjectOpenHashSet<>(entry.whitelist), entry.when))
+      );
+      linkedContainers.putAll(data.linkedContainers);
+      linkedContainers.forEach((loc, link) -> reverseLinkedContainers.put(link, loc));
+      data.friends.forEach((playerId, friendIds) -> friends.put(playerId, new ObjectOpenHashSet<>(friendIds)));
+      lockedContainers.forEach((loc, entry) ->
+          playerLookupMap.computeIfAbsent(entry.owner, _ -> new Object2ObjectOpenHashMap<>()).put(loc, entry)
+      );
+      markModified();
+    });
   }
 
   public LockResult lock(Player player, Container container) {
@@ -145,36 +156,51 @@ public class LocksManager {
   }
 
   public Optional<LockedContainerEntry> unlock(BlockLocation location) {
-    LockedContainerEntry entry = lockedContainers.get(location);
-    BlockLocation link;
-    if (entry == null) {
-      link = linkedContainers.get(location);
-      if (link == null) {
-        return Optional.empty();
-      }
-      entry = lockedContainers.get(link);
+    return computeConcurrently(() -> {
+      BlockLocation loc = location;
+      LockedContainerEntry entry = lockedContainers.get(loc);
+      BlockLocation link;
       if (entry == null) {
-        ChestLock.getInstance().getLogger().log(LogUtil.warning(null, "Found a missing link at {0} to {1}. Will delete now.", location, link));
-        linkedContainers.remove(location);
-        reverseLinkedContainers.remove(link);
-        return Optional.empty();
+        link = linkedContainers.get(loc);
+        if (link == null) {
+          return Optional.empty();
+        }
+        entry = lockedContainers.get(link);
+        if (entry == null) {
+          ChestLock.getInstance().getLogger().log(LogUtil.warning(null, "Found a missing link at {0} to {1}. Will delete now.", loc, link));
+          linkedContainers.remove(loc);
+          reverseLinkedContainers.remove(link);
+          return Optional.empty();
+        } else {
+          BlockLocation temp = link;
+          link = loc;
+          loc = temp;
+        }
       } else {
-        BlockLocation temp = link;
-        link = location;
-        location = temp;
+        // this one line is the only reason why this map exists, otherwise would necessitate a linear search
+        link = reverseLinkedContainers.get(loc);
       }
-    } else {
-      // this one line is the only reason why this map exists, otherwise would necessitate a linear search
-      link = reverseLinkedContainers.get(location);
+      lockedContainers.remove(loc);
+      linkedContainers.remove(link);
+      reverseLinkedContainers.remove(loc);
+      return Optional.of(entry);
+    });
+  }
+
+  public boolean addFriend(UUID target, UUID friend) {
+    return friends.computeIfAbsent(target, _ -> new ObjectOpenHashSet<>()).add(friend);
+  }
+
+  public boolean removeFriend(UUID target, UUID friend) {
+    Set<UUID> playerFriends = this.friends.get(target);
+    if (playerFriends != null) {
+      return playerFriends.remove(friend);
     }
-    lockedContainers.remove(location);
-    linkedContainers.remove(link);
-    reverseLinkedContainers.remove(location);
-    return Optional.of(entry);
+    return false;
   }
 
   public record LockedContainerEntry(UUID owner,
-                                     List<UUID> whitelist,
+                                     Set<UUID> whitelist,
                                      LocalDateTime when) {
   }
 
@@ -184,7 +210,7 @@ public class LocksManager {
 
   public record Data(Map<BlockLocation, LockedContainerEntry> lockedContainers,
                      Map<BlockLocation, BlockLocation> linkedContainers,
-                     Map<UUID, List<UUID>> friends) {
+                     Map<UUID, Set<UUID>> friends) {
   }
 
 }

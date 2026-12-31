@@ -10,5 +10,19 @@
   "chestlock.container.unlock.fail.notLocked": "<yellow>That container is not locked.</yellow>",
   "chestlock.container.unlock.fail.noPermission": "<yellow>You don't have permission to unlock this container!</yellow>",
   "chestlock.container.unlock.fail.unknown": "<red>Could not unlock container for unknown reason.</red>",
-  "chestlock.container.notFound": "<yellow>No container found.</yellow>"
+  "chestlock.container.notFound": "<yellow>No container found.</yellow>",
+  "chestlock.friend.add.success": "<green><player> has been added as a friend. They may now freely access any of your locked containers.</green>",
+  "chestlock.friend.add.success.receiver": "<green>You have been added as <player>'s friend. You may now freely access any of their locked containers.</green>",
+  "chestlock.friend.add.success.other": "<green>Added <player> as a friend to <target>.</green>",
+  "chestlock.friend.add.fail.alreadyOnList": "<yellow><player> is already a friend.</yellow>",
+  "chestlock.friend.add.fail.alreadyOnList.other": "<yellow><player> is already a friend of <target>.</yellow>",
+  "chestlock.friend.add.fail.notSelf": "<yellow>You cannot add yourself as your own friend.</yellow>",
+  "chestlock.friend.add.fail.notSelf.other": "<yellow>You cannot add a player as their own friend.</yellow>",
+  "chestlock.friend.remove.success": "<aqua><player> has been removed as your friend. They may no longer freely access any of your locked containers.</aqua>",
+  "chestlock.friend.remove.success.receiver": "<aqua>You have been removed as <player>'s friend. You may no longer freely access any of their locked containers.</aqua>",
+  "chestlock.friend.remove.success.other": "<aqua>Removed <player> as a friend for <target>.</aqua>",
+  "chestlock.friend.remove.fail.notFriend": "<yellow><player> is not listed as a friend.</yellow>",
+  "chestlock.friend.remove.fail.notFriend.other": "<yellow><player> is not listed as a friend of <target>.</yellow>",
+  "chestlock.friend.remove.fail.notSelf": "<yellow>You cannot remove yourself as a friend.</yellow>",
+  "chestlock.friend.remove.fail.notSelf.other": "<yellow>You cannot remove a player as their own friend.</yellow>"
 }

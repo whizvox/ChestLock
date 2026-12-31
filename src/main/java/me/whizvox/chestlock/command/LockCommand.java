@@ -6,12 +6,16 @@ import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import me.whizvox.chestlock.ChestLock;
 import me.whizvox.chestlock.LocksManager;
+import me.whizvox.chestlock.command.lib.OfflinePlayerArgumentType;
 import me.whizvox.chestlock.util.BlockLocation;
 import me.whizvox.chestlock.util.ComponentUtil;
 import me.whizvox.chestlock.util.PlayerUtil;
 import me.whizvox.chestlock.util.WorldUtil;
 import net.kyori.adventure.text.Component;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 
@@ -71,11 +75,152 @@ public class LockCommand {
     return SINGLE_SUCCESS;
   }
 
+  public static int addFriend(CommandContext<CommandSourceStack> context, OfflinePlayer friend, @Nullable OfflinePlayer target) throws CommandSyntaxException {
+    if (target == null) {
+      target = context.getSource().getPlayerOrThrow();
+    }
+    CommandSender sender = context.getSource().getSender();
+    if (target != friend) {
+      Component friendName = PlayerUtil.getPlayerName(friend);
+      Component targetName = PlayerUtil.getPlayerName(target);
+      boolean success = ChestLock.getInstance().getLocksManager().addFriend(target.getUniqueId(), friend.getUniqueId());
+      // case 1: the sender is adding someone to their own list
+      if (sender == target) {
+        sender.sendMessage(ComponentUtil.translatable(
+            "chestlock.friend.add." + (success ? "success" : "fail.alreadyOnList"),
+            Map.of("player", PlayerUtil.getPlayerName(friend))
+        ));
+        if (success) {
+          PlayerUtil.sendMessageIfOnline(friend, () -> ComponentUtil.translatable(
+              "chestlock.friend.add.success.receiver",
+              Map.of("player", targetName)
+          ));
+        }
+      // case 2: the sender is adding someone to someone else's list
+      } else if (sender != friend) {
+        sender.sendMessage(ComponentUtil.translatable(
+            "chestlock.friend.add." + (success ? "success" : "fail.alreadyOnList") + ".other",
+            Map.of("player", friendName, "target", targetName)
+        ));
+        if (success) {
+          PlayerUtil.sendMessageIfOnline(friend, () -> ComponentUtil.translatable(
+              "chestlock.friend.add.success.receiver", Map.of("player", targetName)
+          ));
+          PlayerUtil.sendMessageIfOnline(target, () -> ComponentUtil.translatable(
+              "chestlock.friend.add.success", Map.of("player", friendName)
+          ));
+        }
+      // case 3: the sender is removing themselves from someone else's list
+      } else {
+        sender.sendMessage(ComponentUtil.translatable(
+            "chestlock.friend.add.success.receiver", Map.of("player", targetName)
+        ));
+        PlayerUtil.sendMessageIfOnline(target, () -> ComponentUtil.translatable(
+            "chestlock.friend.add.success", Map.of("player", friendName)
+        ));
+      }
+    } else {
+      sender.sendMessage(
+          Component.translatable("chestlock.friend.add.fail.notSelf" + (sender == target ? "" : ".other"))
+      );
+    }
+    return SINGLE_SUCCESS;
+  }
+
+  public static int removeFriend(CommandContext<CommandSourceStack> context, OfflinePlayer friend, @Nullable OfflinePlayer target) throws CommandSyntaxException {
+    if (target == null) {
+      target = context.getSource().getPlayerOrThrow();
+    }
+    CommandSender sender = context.getSource().getSender();
+    if (target != friend) {
+      Component friendName = PlayerUtil.getPlayerName(friend);
+      Component targetName = PlayerUtil.getPlayerName(target);
+      boolean success = ChestLock.getInstance().getLocksManager().removeFriend(target.getUniqueId(), friend.getUniqueId());
+      // case 1: the sender is removing someone from their own list
+      if (sender == target) {
+        sender.sendMessage(ComponentUtil.translatable(
+            "chestlock.friend.remove." + (success ? "success" : "fail.notFriend"),
+            Map.of("player", friendName)
+        ));
+        if (success) {
+          PlayerUtil.sendMessageIfOnline(friend, () -> ComponentUtil.translatable(
+              "chestlock.friend.remove.success.receiver", Map.of("player", targetName)
+          ));
+        }
+      // case 2: the sender is removing someone from someone else's list
+      } else if (sender != friend) {
+        sender.sendMessage(ComponentUtil.translatable(
+            "chestlock.friend.remove." + (success ? "success" : "fail.notFriend") + ".other",
+            Map.of("player", PlayerUtil.getPlayerName(friend), "target", targetName)
+        ));
+        if (success) {
+          PlayerUtil.sendMessageIfOnline(friend, () -> ComponentUtil.translatable(
+              "chestlock.friend.remove.success.receiver", Map.of("player", targetName)
+          ));
+          PlayerUtil.sendMessageIfOnline(target, () -> ComponentUtil.translatable(
+              "chestlock.friend.remove.success", Map.of("player", friendName)
+          ));
+        }
+      // case 3: the sender is removing themselves from someone else's list
+      } else {
+        sender.sendMessage(ComponentUtil.translatable(
+            "chestlock.friend.remove.success.receiver", Map.of("player", targetName)
+        ));
+        if (success) {
+          PlayerUtil.sendMessageIfOnline(target, () -> ComponentUtil.translatable(
+              "chestlock.friend.remove.success", Map.of("player", friendName)
+          ));
+        }
+      }
+    } else {
+      sender.sendMessage(
+          Component.translatable("chestlock.friend.remove.fail.notSelf" + (sender == target ? "" : ".other"))
+      );
+    }
+    return SINGLE_SUCCESS;
+  }
+
   public static void register(Commands commands) {
     commands.register(Commands.literal("lock")
         .requires(source -> source.getSender().hasPermission("chestlock.lock"))
         .then(Commands.literal("remove")
             .executes(LockCommand::unlockContainer)
+        )
+        .then(Commands.literal("friend")
+            .then(Commands.argument("player", OfflinePlayerArgumentType.offlinePlayer())
+                .then(Commands.argument("target", OfflinePlayerArgumentType.offlinePlayer())
+                    .requires(source -> source.getSender().hasPermission("chestlock.friend.others"))
+                    .executes(context -> addFriend(
+                        context,
+                        OfflinePlayerArgumentType.getOfflinePlayer(context, "player"),
+                        OfflinePlayerArgumentType.getOfflinePlayer(context, "target")
+                    ))
+                )
+                .requires(source -> source.getSender().hasPermission("chestlock.friend"))
+                .executes(context -> addFriend(
+                    context,
+                    OfflinePlayerArgumentType.getOfflinePlayer(context, "player"),
+                    null
+                ))
+            )
+        )
+        .then(Commands.literal("unfriend")
+            .then(Commands.argument("player", OfflinePlayerArgumentType.offlinePlayer())
+                .then(Commands.argument("target", OfflinePlayerArgumentType.offlinePlayer())
+                    .requires(source -> source.getSender().hasPermission("chestlock.friend.others"))
+                    .executes(context -> removeFriend(
+                        context,
+                        OfflinePlayerArgumentType.getOfflinePlayer(context, "player"),
+                        OfflinePlayerArgumentType.getOfflinePlayer(context, "target")
+                    ))
+                )
+                .requires(source -> source.getSender().hasPermission("chestlock.friend"))
+                .executes(context -> removeFriend(
+                    context,
+                    OfflinePlayerArgumentType.getOfflinePlayer(context, "player"),
+                    null
+                ))
+            )
         )
         .executes(LockCommand::lockContainer)
         .build()

@@ -1,12 +1,16 @@
 package me.whizvox.chestlock.json;
 
 import com.google.gson.*;
+import it.unimi.dsi.fastutil.objects.ObjectArraySet;
 import me.whizvox.chestlock.LocksManager;
 import me.whizvox.chestlock.util.BlockLocation;
 
 import java.lang.reflect.Type;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 public class LocksManagerSerializer implements JsonSerializer<LocksManager.Data>, JsonDeserializer<LocksManager.Data> {
 
@@ -17,7 +21,7 @@ public class LocksManagerSerializer implements JsonSerializer<LocksManager.Data>
     root.getAsJsonArray("lockedContainers").forEach(entryJson -> {
       JsonObject entryObj = entryJson.getAsJsonObject();
       BlockLocation loc = context.deserialize(entryObj.get("location"), BlockLocation.class);
-      List<UUID> whitelist = new ArrayList<>();
+      Set<UUID> whitelist = new ObjectArraySet<>();
       entryObj.getAsJsonArray("whitelist").forEach(playerId -> whitelist.add(UUID.fromString(playerId.getAsString())));
       var entry = new LocksManager.LockedContainerEntry(
           UUID.fromString(entryObj.get("owner").getAsString()),
@@ -33,11 +37,11 @@ public class LocksManagerSerializer implements JsonSerializer<LocksManager.Data>
       BlockLocation link = context.deserialize(entryObj.get("link"), BlockLocation.class);
       linkedContainers.put(loc, link);
     });
-    Map<UUID, List<UUID>> friends = new HashMap<>();
+    Map<UUID, Set<UUID>> friends = new HashMap<>();
     root.getAsJsonArray("friends").forEach(entryJson -> {
       JsonObject entryObj = entryJson.getAsJsonObject();
       UUID playerId = UUID.fromString(entryObj.get("player").getAsString());
-      List<UUID> playerFriends = new ArrayList<>();
+      Set<UUID> playerFriends = new ObjectArraySet<>();
       entryObj.getAsJsonArray("friends").forEach(friendIdJson ->
           playerFriends.add(UUID.fromString(friendIdJson.getAsString()))
       );
