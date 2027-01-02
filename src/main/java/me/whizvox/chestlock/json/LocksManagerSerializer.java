@@ -17,25 +17,20 @@ public class LocksManagerSerializer implements JsonSerializer<LocksManager.Data>
   @Override
   public LocksManager.Data deserialize(JsonElement json, Type typeOfT, JsonDeserializationContext context) throws JsonParseException {
     JsonObject root = json.getAsJsonObject();
-    Map<BlockLocation, LocksManager.LockedContainerEntry> lockedContainers = new HashMap<>();
-    root.getAsJsonArray("lockedContainers").forEach(entryJson -> {
-      JsonObject entryObj = entryJson.getAsJsonObject();
-      BlockLocation loc = context.deserialize(entryObj.get("location"), BlockLocation.class);
+    Map<BlockLocation, LocksManager.Lock> lockedContainers = new HashMap<>();
+    root.getAsJsonArray("locks").forEach(entryJson -> {
+      JsonObject lockObj = entryJson.getAsJsonObject();
+      BlockLocation loc = context.deserialize(lockObj.get("location"), BlockLocation.class);
       Set<UUID> whitelist = new ObjectArraySet<>();
-      entryObj.getAsJsonArray("whitelist").forEach(playerId -> whitelist.add(UUID.fromString(playerId.getAsString())));
-      var entry = new LocksManager.LockedContainerEntry(
-          UUID.fromString(entryObj.get("owner").getAsString()),
+      if (lockObj.has("whitelist")) {
+        lockObj.getAsJsonArray("whitelist").forEach(playerId -> whitelist.add(UUID.fromString(playerId.getAsString())));
+      }
+      var lock = new LocksManager.Lock(
+          UUID.fromString(lockObj.get("owner").getAsString()),
           whitelist,
-          context.deserialize(entryObj.get("when"), LocalDateTime.class)
+          context.deserialize(lockObj.get("when"), LocalDateTime.class)
       );
-      lockedContainers.put(loc, entry);
-    });
-    Map<BlockLocation, BlockLocation> linkedContainers = new HashMap<>();
-    root.getAsJsonArray("linkedContainers").forEach(entryJson -> {
-      JsonObject entryObj = entryJson.getAsJsonObject();
-      BlockLocation loc = context.deserialize(entryObj.get("location"), BlockLocation.class);
-      BlockLocation link = context.deserialize(entryObj.get("link"), BlockLocation.class);
-      linkedContainers.put(loc, link);
+      lockedContainers.put(loc, lock);
     });
     Map<UUID, Set<UUID>> friends = new HashMap<>();
     root.getAsJsonArray("friends").forEach(entryJson -> {
@@ -47,32 +42,26 @@ public class LocksManagerSerializer implements JsonSerializer<LocksManager.Data>
       );
       friends.put(playerId, playerFriends);
     });
-    return new LocksManager.Data(lockedContainers, linkedContainers, friends);
+    return new LocksManager.Data(lockedContainers, friends);
   }
 
   @Override
   public JsonElement serialize(LocksManager.Data src, Type typeOfSrc, JsonSerializationContext context) {
     JsonObject root = new JsonObject();
     JsonArray lockedContainersArr = new JsonArray();
-    src.lockedContainers().forEach((location, entry) -> {
-      JsonObject entryObj = new JsonObject();
-      entryObj.add("location", context.serialize(location));
-      entryObj.addProperty("owner", entry.owner().toString());
-      JsonArray whitelistArr = new JsonArray();
-      entry.whitelist().forEach(playerId -> whitelistArr.add(playerId.toString()));
-      entryObj.add("whitelist", whitelistArr);
-      entryObj.add("when", context.serialize(entry.when()));
-      lockedContainersArr.add(entryObj);
+    src.locks().forEach((location, lock) -> {
+      JsonObject lockObj = new JsonObject();
+      lockObj.add("location", context.serialize(location));
+      lockObj.addProperty("owner", lock.owner().toString());
+      if (!lock.whitelist().isEmpty()) {
+        JsonArray whitelistArr = new JsonArray();
+        lock.whitelist().forEach(playerId -> whitelistArr.add(playerId.toString()));
+        lockObj.add("whitelist", whitelistArr);
+      }
+      lockObj.add("when", context.serialize(lock.when()));
+      lockedContainersArr.add(lockObj);
     });
-    root.add("lockedContainers", lockedContainersArr);
-    JsonArray linkedContainersArr = new JsonArray();
-    src.linkedContainers().forEach((loc, linkedLoc) -> {
-      JsonObject linkObj = new JsonObject();
-      linkObj.add("location", context.serialize(loc));
-      linkObj.add("link", context.serialize(linkedLoc));
-      linkedContainersArr.add(linkObj);
-    });
-    root.add("linkedContainers", linkedContainersArr);
+    root.add("locks", lockedContainersArr);
     JsonArray friendsArr = new JsonArray();
     src.friends().forEach((playerId, friendIds) -> {
       JsonObject friendObj = new JsonObject();

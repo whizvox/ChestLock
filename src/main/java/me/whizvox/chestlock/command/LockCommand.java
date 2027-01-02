@@ -7,7 +7,6 @@ import io.papermc.paper.command.brigadier.Commands;
 import me.whizvox.chestlock.ChestLock;
 import me.whizvox.chestlock.LocksManager;
 import me.whizvox.chestlock.command.lib.OfflinePlayerArgumentType;
-import me.whizvox.chestlock.util.BlockLocation;
 import me.whizvox.chestlock.util.ComponentUtil;
 import me.whizvox.chestlock.util.PlayerUtil;
 import me.whizvox.chestlock.util.WorldUtil;
@@ -30,11 +29,11 @@ public class LockCommand {
       var result = ChestLock.getInstance().getLocksManager().lock(player, container);
       if (result.success()) {
         player.sendMessage(Component.translatable("chestlock.container.lock.success"));
-      } else if (result.entry().owner().equals(player.getUniqueId())) {
+      } else if (result.lock().owner().equals(player.getUniqueId())) {
         player.sendMessage(Component.translatable("chestlock.container.lock.fail.self"));
       } else {
         player.sendMessage(ComponentUtil.translatable("chestlock.container.lock.fail.other",
-            Map.of("player", PlayerUtil.getPlayerName(result.entry().owner()))
+            Map.of("player", PlayerUtil.getPlayerName(result.lock().owner()))
         ));
       }
     }, () -> player.sendMessage(Component.translatable("chestlock.container.notFound")));
@@ -44,9 +43,8 @@ public class LockCommand {
   public static int unlockContainer(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
     Player player = context.getSource().getPlayerOrThrow();
     WorldUtil.getPlayerLookingAtContainer(player).ifPresentOrElse(container -> {
-      BlockLocation loc = BlockLocation.of(container.getLocation());
       LocksManager locks = ChestLock.getInstance().getLocksManager();
-      locks.get(loc).ifPresentOrElse(entry -> {
+      locks.get(container).ifPresentOrElse(entry -> {
         boolean isOwner = entry.owner().equals(player.getUniqueId());
         // player is allowed to remove the lock if one of the following conditions is true:
         // 1. they are the owner
@@ -56,7 +54,7 @@ public class LockCommand {
         if (isOwner || entry.whitelist().contains(player.getUniqueId()) ||
             locks.isFriend(entry.owner(), player.getUniqueId()) ||
             player.hasPermission("chestlock.lock.remove.others")) {
-          if (locks.unlock(loc).isPresent()) {
+          if (locks.unlock(container).isPresent()) {
             if (entry.owner().equals(player.getUniqueId())) {
               player.sendMessage(Component.translatable("chestlock.container.unlock.success.self"));
             } else {

@@ -3,8 +3,6 @@ package me.whizvox.chestlock.json;
 import com.google.gson.*;
 import me.whizvox.chestlock.util.BlockLocation;
 import net.kyori.adventure.key.Key;
-import org.bukkit.Bukkit;
-import org.bukkit.World;
 
 import java.lang.reflect.Type;
 
@@ -17,9 +15,8 @@ public class BlockLocationSerializer implements JsonSerializer<BlockLocation>, J
     int x = root.get("x").getAsInt();
     int y = root.get("y").getAsInt();
     int z = root.get("z").getAsInt();
-    String worldName = root.get("world").getAsString();
-    World world = Bukkit.getWorld(Key.key(worldName));
-    return new BlockLocation(x, y, z, world);
+    Key worldKey = Key.key(root.get("world").getAsString());
+    return new BlockLocation(x, y, z, worldKey);
   }
 
   @Override
@@ -28,7 +25,7 @@ public class BlockLocationSerializer implements JsonSerializer<BlockLocation>, J
     root.addProperty("x", src.x());
     root.addProperty("y", src.y());
     root.addProperty("z", src.z());
-    root.addProperty("world", src.getWorld().getKey().toString());
+    root.addProperty("world", src.world().toString());
     return root;
   }
 
